@@ -7,7 +7,7 @@ import { assignSelection, loadSaved, resolveObjects, saveSaved } from "./overrid
 import { buildSchedule, qtyKey, workday, type Activity, type Schedule } from "./schedule";
 import { CATEGORIES, catByKey, defaultSettings, GENERIC_PROD, kindOf, KIND_LABEL, UNIT, type QtyKind, type Settings } from "./rules";
 import { GROUP_COLORS, renderGantt } from "./gantt";
-import { download, toCsv, toMsProjectXml } from "./export";
+import { download, toMsProjectXml } from "./export";
 import { mockObjects } from "./mock";
 import { fromSnapshot, isSnapshot, toSnapshot, type Snapshot } from "./snapshot";
 import { localStore, trimbleStore, type SavedVersion, type VersionStore } from "./storage";
@@ -505,7 +505,28 @@ function wire() {
   $("reset-view").addEventListener("click", resetView);
 
   const name = () => `Cronoprogramma_${new Date().toISOString().slice(0, 10)}`;
-  $("export-xlsx").addEventListener("click", () => schedule && download(toCsv(schedule), `${name()}.csv`, "text/csv;charset=utf-8"));
+  $("export-xlsx").addEventListener("click", async () => {
+    if (!schedule) return;
+    const btn = $<HTMLButtonElement>("export-xlsx");
+    btn.disabled = true;
+    setStatus("Preparazione del file Excel…");
+    try {
+      const { toXlsxGantt } = await import("./xlsx");
+      const title = current.kind === "saved" ? `Cronoprogramma – ${current.v.name}` : "Cronoprogramma – bozza dal modello";
+      const blob = await toXlsxGantt(schedule, settings, title);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${name()}.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStatus("File Excel pronto: foglio Gantt, elenco attività e impostazioni.");
+    } catch (e) {
+      console.error("[cronoprogramma] excel", e);
+      setStatus(`Esportazione Excel non riuscita: ${(e as Error).message}`, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $("export-mpp").addEventListener("click", () => schedule && download(toMsProjectXml(schedule, "Cronoprogramma dal modello"), `${name()}.xml`, "application/xml"));
   $("reload").addEventListener("click", () => run());
   $("ver-save").addEventListener("click", saveVersion);

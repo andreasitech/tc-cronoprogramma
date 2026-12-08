@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "exceljs": "^4.4.0",
     "trimble-connect-workspace-api": "^0.3.40"
   },
   "devDependencies": {
