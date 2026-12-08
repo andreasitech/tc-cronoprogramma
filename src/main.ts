@@ -4,8 +4,8 @@ import * as WorkspaceAPI from "trimble-connect-workspace-api";
 import { isEmbedded } from "./embed";
 import { categoryOf, classSummary, loadBoxes, needBoxes, readModel, toElements, type ModelElement, type Overrides, type RawObject } from "./model";
 import { assignSelection, loadSaved, resolveObjects, saveSaved } from "./overrides";
-import { buildSchedule, workday, type Activity, type Schedule } from "./schedule";
-import { CATEGORIES, catByKey, defaultSettings, type Settings } from "./rules";
+import { buildSchedule, qtyKey, workday, type Activity, type Schedule } from "./schedule";
+import { CATEGORIES, catByKey, defaultSettings, GENERIC_PROD, kindOf, KIND_LABEL, UNIT, type QtyKind, type Settings } from "./rules";
 import { GROUP_COLORS, renderGantt } from "./gantt";
 import { download, toCsv, toMsProjectXml } from "./export";
 import { mockObjects } from "./mock";
@@ -43,6 +43,18 @@ let settings = loadSettings();
 function saveSettings() {
   try { localStorage.setItem(KEY, JSON.stringify({ prod: settings.prod, curingDays: settings.curingDays })); } catch { /* ignora */ }
 }
+const kOf = (cat: string) => kindOf(settings, cat);
+/** lavorazioni a cui è appena stata cambiata l'unità: la produttività va verificata */
+const checkProd = new Set<string>();
+
+// quantità corrette a mano, per attività e unità
+const QKEY = "tc-crono-quantita";
+let manualQty: Record<string, number> = (() => {
+  try { return JSON.parse(localStorage.getItem(QKEY) ?? "{}") ?? {}; } catch { return {}; }
+})();
+function saveManualQty() {
+  try { localStorage.setItem(QKEY, JSON.stringify(manualQty)); } catch { /* ignora */ }
+}
 
 // ---- visualizzatore 3D ----
 const selectorOf = (acts: Activity[]): WorkspaceAPI.ObjectSelector => {
@@ -50,6 +62,18 @@ const selectorOf = (acts: Activity[]): WorkspaceAPI.ObjectSelector => {
   for (const a of acts) for (const [m, ids] of a.objects) byModel.set(m, [...(byModel.get(m) ?? []), ...ids]);
   return { modelObjectIds: [...byModel].map(([modelId, objectRuntimeIds]) => ({ modelId, objectRuntimeIds })) };
 };
+
+async function selectEstimated() {
+  const est = elements.filter((e) => e.estimated);
+  if (!est.length) { setStatus("Nessun oggetto con quantità stimata."); return; }
+  if (!api) { setStatus(`In modalità demo non c'è un modello: nel visualizzatore 3D verrebbero selezionati ${est.length} oggetti.`); return; }
+  const byModel = new Map<string, number[]>();
+  for (const e of est) byModel.set(e.modelId, [...(byModel.get(e.modelId) ?? []), e.id]);
+  const sel = { modelObjectIds: [...byModel].map(([modelId, objectRuntimeIds]) => ({ modelId, objectRuntimeIds })) };
+  await api.viewer.setSelection(sel, "set");
+  await api.viewer.setCamera(sel, { animationTime: 600 } as never);
+  setStatus(`${est.length} oggetti con quantità stimata selezionati nel modello.`);
+}
 
 async function showInModel(a: Activity) {
   if (!api) return;
@@ -93,27 +117,42 @@ function renderKpis(s: Schedule) {
     ["Inizio → fine", fmt(s.start), `fine ${fmt(s.end)}`],
     ["Attività", String(s.activities.length), `${crit} sul percorso critico`],
     ["Oggetti del modello", String(objs), `${s.storeys.length} piani${unclassified ? ` · <a href="#" data-goto="classes">${unclassified} non classificati</a>` : ""}`],
-    ...(est ? [["Quantità stimate", String(est), "oggetti senza quantità nel modello: stimate dall'ingombro"]] : []),
+    ...(est ? [["Quantità stimate", String(est), `oggetti senza quantità nel modello, stimate dall'ingombro · <a href="#" data-action="select-estimated">selezionali nel 3D</a>`]] : []),
   ].map(([l, v, sub]) => `<div class="kpi"><span class="label">${l}</span><span class="value">${v}</span><span class="sub">${sub}</span></div>`).join("");
 }
 
 function renderTable(s: Schedule) {
-  $("acts").querySelector("tbody")!.innerHTML = s.activities.map((a) =>
-    `<tr data-id="${esc(a.id)}" class="clickable${a.critical ? " critical" : ""}">` +
-    `<td><span class="dot" style="background:${GROUP_COLORS[a.group]}"></span>${esc(a.label)}</td>` +
-    `<td class="num">${a.qty.toLocaleString("it-IT", { maximumFractionDigits: 1 })} ${a.unit}${a.estimated ? ' <span class="muted" title="Quantità stimata dall\'ingombro per alcuni oggetti">*</span>' : ""}</td>` +
-    `<td class="num">${a.days}</td><td>${a.start.toLocaleDateString("it-IT")}</td><td>${a.end.toLocaleDateString("it-IT")}</td></tr>`,
-  ).join("");
+  const est = s.activities.reduce((n, a) => n + a.estimated, 0);
+  $("acts-tools").innerHTML = est
+    ? `<button type="button" class="secondary" data-action="select-estimated">Seleziona nel 3D i ${est} oggetti con quantità stimata</button>`
+    : "";
+  const n = (v: number) => v.toLocaleString("it-IT", { maximumFractionDigits: 1 });
+  $("acts").querySelector("tbody")!.innerHTML = s.activities.map((a) => {
+    const title = a.manualQty
+      ? `Corretta a mano. Dal modello: ${n(a.modelQty)} ${a.unit}`
+      : a.estimated ? `${a.estimated} oggetti su ${a.count} con quantità stimata dall'ingombro` : "Dal modello";
+    return `<tr data-id="${esc(a.id)}" class="clickable${a.critical ? " critical" : ""}">` +
+      `<td><span class="dot" style="background:${GROUP_COLORS[a.group]}"></span>${esc(a.label)}</td>` +
+      `<td class="qty${a.manualQty ? " manual" : ""}" title="${esc(title)}">` +
+      `<input type="number" min="0" step="any" data-q="${esc(qtyKey(a))}" value="${Math.round(a.qty * 10) / 10}" /> ${a.unit}` +
+      (a.manualQty ? ` <button type="button" class="link" data-reset-q="${esc(qtyKey(a))}" title="Torna al valore del modello (${n(a.modelQty)} ${a.unit})">↺</button>`
+        : a.estimated ? ' <span class="est">*</span>' : "") +
+      `</td><td class="num">${a.days}</td><td>${a.start.toLocaleDateString("it-IT")}</td><td>${a.end.toLocaleDateString("it-IT")}</td></tr>`;
+  }).join("");
 }
 
 function renderSettings() {
   $<HTMLInputElement>("start").value = settings.startDate;
   $<HTMLInputElement>("curing").value = String(settings.curingDays);
   const used = new Set(elements.map((e) => e.cat));
+  const kinds: QtyKind[] = ["volume", "area", "length", "count"];
   $("prod").querySelector("tbody")!.innerHTML = CATEGORIES.map((c) => {
     const p = settings.prod[c.key];
+    const k = kOf(c.key);
     return `<tr class="${used.has(c.key) ? "" : "unused"}"><td>${c.label}${used.has(c.key) ? "" : ' <span class="muted small">(non nel modello)</span>'}</td>` +
-      `<td><input type="number" min="0.1" step="0.1" data-k="${c.key}" data-f="prod" value="${p.prod}" /> ${c.unit}/giorno</td>` +
+      `<td><select data-k="${c.key}" data-f="qty">${kinds.map((x) => `<option value="${x}"${x === k ? " selected" : ""}>${KIND_LABEL[x]}${x === c.qty ? "" : ""}</option>`).join("")}</select></td>` +
+      `<td class="${checkProd.has(c.key) ? "check" : ""}"><input type="number" min="0.1" step="0.1" data-k="${c.key}" data-f="prod" value="${p.prod}" /> ${UNIT[k]}/giorno` +
+      `${checkProd.has(c.key) ? '<span class="small"> verifica</span>' : ""}</td>` +
       `<td><input type="number" min="1" max="20" step="1" data-k="${c.key}" data-f="crews" value="${p.crews}" /></td></tr>`;
   }).join("");
 }
@@ -126,7 +165,7 @@ function renderAll() {
     $("acts").querySelector("tbody")!.innerHTML = "";
     return;
   }
-  schedule = buildSchedule(elements, settings);
+  schedule = buildSchedule(elements, settings, manualQty);
   const s = schedule;
   renderKpis(s);
   dayEl.max = String(s.totalDays);
@@ -174,10 +213,10 @@ function renderClasses() {
 /** Ricalcola dopo un cambio di classificazione: stima le quantità mancanti e ridisegna */
 async function reclassify() {
   if (api) {
-    const need = needBoxes(raw, ov);
+    const need = needBoxes(raw, ov, kOf);
     if (need.length) await loadBoxes(api, need, setStatus);
   }
-  elements = toElements(raw, ov);
+  elements = toElements(raw, ov, kOf);
   unclassified = raw.filter((o) => !categoryOf(o, ov) && ov.objects.get(`${o.modelId}:${o.id}`) !== "exclude" && ov.classMap[o.cls] !== "exclude").length;
   console.info("[cronoprogramma] oggetti assegnati", elements.length, "non classificati", unclassified);
   renderSettings();
@@ -257,19 +296,50 @@ function wire() {
   });
 
   $("acts").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("input, button")) return; // modifica della quantità, non selezione
     const id = (e.target as HTMLElement).closest<HTMLElement>("tr[data-id]")?.dataset.id;
     const a = schedule?.activities.find((x) => x.id === id);
     if (a) showInModel(a);
   });
 
-  $("prod").addEventListener("change", (e) => {
-    const i = e.target as HTMLInputElement;
+  $("prod").addEventListener("change", async (e) => {
+    const i = e.target as HTMLInputElement | HTMLSelectElement;
+    const k = i.dataset.k;
+    if (!k) return;
+    if (i.dataset.f === "qty") {
+      // nuova unità: la produttività precedente non ha più senso, si riparte da un valore da verificare
+      const kind = i.value as QtyKind;
+      const c = catByKey.get(k)!;
+      settings.prod[k] = { ...settings.prod[k], qty: kind === c.qty ? undefined : kind, prod: kind === c.qty ? c.prod : GENERIC_PROD[kind] };
+      checkProd.add(k);
+      saveSettings();
+      try { await reclassify(); setStatus(`${c.label}: ora misurata in ${KIND_LABEL[kind]}. Verifica la produttività.`); }
+      catch (err) { console.error(err); setStatus(`Errore: ${(err as Error).message}`, true); }
+      return;
+    }
     const v = Number(i.value);
-    if (!i.dataset.k || !(v > 0)) return;
-    settings.prod[i.dataset.k] = { ...settings.prod[i.dataset.k], [i.dataset.f!]: v };
+    if (!(v > 0)) return;
+    settings.prod[k] = { ...settings.prod[k], [i.dataset.f!]: v };
+    if (i.dataset.f === "prod") checkProd.delete(k);
     saveSettings();
+    renderSettings();
     renderAll();
   });
+  $("acts").addEventListener("change", (e) => {
+    const i = e.target as HTMLInputElement;
+    const key = i.dataset.q;
+    if (!key) return;
+    const v = Number(i.value);
+    if (v > 0) manualQty[key] = v; else delete manualQty[key];
+    saveManualQty();
+    renderAll();
+  });
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const reset = t.closest<HTMLElement>("[data-reset-q]");
+    if (reset) { e.stopPropagation(); delete manualQty[reset.dataset.resetQ!]; saveManualQty(); renderAll(); return; }
+    if (t.closest("[data-action=select-estimated]")) { e.preventDefault(); selectEstimated(); }
+  }, true);
   $("start").addEventListener("change", (e) => {
     const v = (e.target as HTMLInputElement).value;
     if (v) { settings.startDate = v; renderAll(); }
@@ -282,9 +352,9 @@ function wire() {
   $("defaults").addEventListener("click", () => {
     const start = settings.startDate;
     settings = { ...defaultSettings(), startDate: start };
+    checkProd.clear();
     saveSettings();
-    renderSettings();
-    renderAll();
+    reclassify().catch((err) => setStatus(`Errore: ${(err as Error).message}`, true));
   });
 
   dayEl.addEventListener("input", () => { stopPlay(); setDay(Number(dayEl.value)); });

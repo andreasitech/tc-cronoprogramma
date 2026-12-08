@@ -8,6 +8,7 @@ Legge gli oggetti del modello caricato nel visualizzatore 3D e genera una **bozz
 4. durata = quantità ÷ (produttività × squadre), giorni lavorativi lun–ven; percorso critico
 5. Gantt, simulazione 4D nel modello, esportazione CSV (Excel) e XML (MS Project)
 6. scheda **Classificazione**: si assegnano a una lavorazione (o si escludono) intere classi IFC oppure gli oggetti selezionati nel 3D. Priorità: a mano › per classe › automatico. Gli oggetti sono ricordati con il GUID IFC
+7. quantità corrette a mano per attività (scheda Attività), selezione nel 3D degli oggetti con quantità stimata, unità di misura scelta per lavorazione (volume, superficie, lunghezza o numero di pezzi)
 
 Stack: TypeScript + Vite, `trimble-connect-workspace-api`. Nessun backend.
 

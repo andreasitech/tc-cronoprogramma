@@ -2,7 +2,9 @@
 // La lettura produce oggetti "grezzi"; la classificazione in lavorazioni avviene dopo,
 // così l'utente può correggerla (per classe o oggetto per oggetto) senza rileggere il modello.
 import type * as WorkspaceAPI from "trimble-connect-workspace-api";
-import { catByKey, classify } from "./rules";
+import { catByKey, classify, type QtyKind } from "./rules";
+
+export type KindOf = (cat: string) => QtyKind;
 
 /** Oggetto del modello, prima di essere assegnato a una lavorazione */
 export interface RawObject {
@@ -138,12 +140,12 @@ export function categoryOf(o: RawObject, ov: Overrides): string | undefined {
 }
 
 /** Oggetti a cui manca la quantità per la loro lavorazione e di cui non si conosce ancora l'ingombro */
-export function needBoxes(raw: RawObject[], ov: Overrides): RawObject[] {
+export function needBoxes(raw: RawObject[], ov: Overrides, kindOf: KindOf): RawObject[] {
   return raw.filter((o) => {
     if (o.box) return false;
     const cat = categoryOf(o, ov);
     if (!cat) return false;
-    const kind = catByKey.get(cat)!.qty;
+    const kind = kindOf(cat);
     return kind !== "count" && o.q[kind] === undefined;
   });
 }
@@ -179,12 +181,12 @@ function fromBox(b: NonNullable<RawObject["box"]>, kind: string): number {
 /** Senza quantità né ingombro l'oggetto conta comunque come una unità minima */
 const MINIMAL: Record<string, number> = { volume: 0.5, area: 10, length: 3 };
 
-export function toElements(raw: RawObject[], ov: Overrides): ModelElement[] {
+export function toElements(raw: RawObject[], ov: Overrides, kindOf: KindOf): ModelElement[] {
   const out: ModelElement[] = [];
   for (const o of raw) {
     const cat = categoryOf(o, ov);
     if (!cat) continue;
-    const kind = catByKey.get(cat)!.qty;
+    const kind = kindOf(cat);
     let qty = kind === "count" ? 1 : o.q[kind];
     const estimated = qty === undefined;
     if (qty === undefined) {

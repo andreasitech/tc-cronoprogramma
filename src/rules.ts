@@ -32,8 +32,25 @@ export const CATEGORIES: Category[] = [
 
 export const catByKey = new Map(CATEGORIES.map((c) => [c.key, c]));
 
+export const UNIT: Record<QtyKind, string> = { volume: "m³", area: "m²", length: "m", count: "n." };
+export const KIND_LABEL: Record<QtyKind, string> = { volume: "volume (m³)", area: "superficie (m²)", length: "lunghezza (m)", count: "numero di pezzi (n.)" };
+/** Produttività di partenza quando si cambia l'unità di una lavorazione: va verificata */
+export const GENERIC_PROD: Record<QtyKind, number> = { volume: 8, area: 40, length: 30, count: 10 };
+
+export interface ProdSetting {
+  prod: number;
+  crews: number;
+  /** unità scelta per la lavorazione; se assente, quella predefinita */
+  qty?: QtyKind;
+}
+
+/** Unità di misura in uso per una lavorazione */
+export function kindOf(s: Settings, cat: string): QtyKind {
+  return s.prod[cat]?.qty ?? catByKey.get(cat)!.qty;
+}
+
 export interface Settings {
-  prod: Record<string, { prod: number; crews: number }>;
+  prod: Record<string, ProdSetting>;
   /** giorni lavorativi di attesa dopo un getto di solaio prima di caricarlo */
   curingDays: number;
   startDate: string; // yyyy-mm-dd

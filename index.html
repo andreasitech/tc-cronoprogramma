@@ -43,6 +43,10 @@
     </section>
 
     <section class="card tab" id="tab-table" hidden>
+      <div class="acts-head">
+        <p class="muted small">Puoi correggere la quantità di un'attività scrivendo sopra il valore: la durata si ricalcola. ↺ torna al valore del modello, * indica quantità stimate dall'ingombro.</p>
+        <div id="acts-tools"></div>
+      </div>
       <table id="acts">
         <thead><tr><th>Attività</th><th>Quantità</th><th>Gg</th><th>Inizio</th><th>Fine</th></tr></thead>
         <tbody></tbody>
@@ -56,10 +60,10 @@
         <button id="defaults" type="button" class="secondary">Valori predefiniti</button>
       </div>
       <table id="prod">
-        <thead><tr><th>Lavorazione</th><th>Produttività per squadra</th><th>Squadre</th></tr></thead>
+        <thead><tr><th>Lavorazione</th><th>Misurata in</th><th>Produttività per squadra</th><th>Squadre</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="muted small">Durata = quantità ÷ (produttività × squadre), arrotondata al giorno lavorativo. Le modifiche si salvano in questo browser.</p>
+      <p class="muted small">Durata = quantità ÷ (produttività × squadre), arrotondata al giorno lavorativo. Cambiando l'unità di una lavorazione la produttività riparte da un valore indicativo da verificare. Le modifiche si salvano in questo browser.</p>
     </section>
 
     <section class="card tab" id="tab-classes" hidden>

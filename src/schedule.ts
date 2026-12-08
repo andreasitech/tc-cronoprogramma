@@ -1,7 +1,7 @@
 // Dalle quantità del modello a una bozza di cronoprogramma:
 // attività per piano e categoria, precedenze costruttive, durate e percorso critico.
 import type { ModelElement } from "./model";
-import { CATEGORIES, catByKey, type Group, type Settings } from "./rules";
+import { CATEGORIES, catByKey, kindOf, UNIT, type Group, type Settings } from "./rules";
 
 export interface Activity {
   id: string;
@@ -11,6 +11,10 @@ export interface Activity {
   storey: string;
   storeyIdx: number;
   qty: number;
+  /** quantità calcolata dal modello, prima di un'eventuale correzione a mano */
+  modelQty: number;
+  /** true se la quantità è stata scritta a mano */
+  manualQty: boolean;
   unit: string;
   estimated: number; // quanti oggetti hanno quantità stimata
   count: number; // oggetti nel modello
@@ -44,7 +48,10 @@ export function workday(start: Date, n: number): Date {
   return d;
 }
 
-export function buildSchedule(elements: ModelElement[], s: Settings): Schedule {
+/** Chiave di una quantità corretta a mano: attività + unità (se l'unità cambia, la correzione non vale più) */
+export const qtyKey = (a: Pick<Activity, "id" | "unit">) => `${a.id}|${a.unit}`;
+
+export function buildSchedule(elements: ModelElement[], s: Settings, manualQty: Record<string, number> = {}): Schedule {
   // piani dal basso verso l'alto
   const zOf = new Map<string, number[]>();
   for (const e of elements) zOf.set(e.storey, [...(zOf.get(e.storey) ?? []), e.storeyZ]);
@@ -63,7 +70,7 @@ export function buildSchedule(elements: ModelElement[], s: Settings): Schedule {
     let a = acts.get(id);
     if (!a) {
       a = { id, cat: e.cat, label: whole ? cat.label : `${cat.label} – ${storey}`, group: cat.group, storey, storeyIdx: idx,
-        qty: 0, unit: cat.unit, estimated: 0, count: 0, days: 1, objects: new Map(), preds: [],
+        qty: 0, modelQty: 0, manualQty: false, unit: UNIT[kindOf(s, e.cat)], estimated: 0, count: 0, days: 1, objects: new Map(), preds: [],
         es: 0, ef: 0, ls: 0, lf: 0, critical: false, start: new Date(), end: new Date() };
       acts.set(id, a);
     }
@@ -75,6 +82,9 @@ export function buildSchedule(elements: ModelElement[], s: Settings): Schedule {
   const get = (cat: string, i: number) => acts.get(`${cat}@${storeys[i]}`);
 
   for (const a of acts.values()) {
+    a.modelQty = a.qty;
+    const m = manualQty[qtyKey(a)];
+    if (typeof m === "number" && m > 0) { a.qty = m; a.manualQty = true; }
     const p = s.prod[a.cat] ?? { prod: catByKey.get(a.cat)!.prod, crews: 1 };
     a.days = Math.max(1, Math.ceil(a.qty / (p.prod * Math.max(1, p.crews))));
   }

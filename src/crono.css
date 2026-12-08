@@ -51,3 +51,14 @@ body.crono { padding: 14px 16px 24px; }
 #tab-classes h2 { margin-top: 4px; }
 #tab-classes h2 + .muted { margin-top: -6px; }
 button.link { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; cursor: pointer; }
+
+.acts-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.acts-head p { margin: 0; flex: 1; min-width: 260px; }
+#acts td.qty { text-align: right; white-space: nowrap; }
+#acts td.qty input { width: 86px; font: inherit; padding: 2px 6px; border: 1px solid transparent; border-radius: 4px; text-align: right; background: transparent; font-variant-numeric: tabular-nums; }
+#acts td.qty input:hover, #acts td.qty input:focus { border-color: var(--line); background: #fff; }
+#acts td.qty.manual input { background: #fff6e0; border-color: #e2a400; }
+#acts .est { color: var(--muted); }
+#prod select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+#prod td.check input { border-color: #e2a400; background: #fff6e0; }
+#prod td.check .small { color: #9a6b00; }
