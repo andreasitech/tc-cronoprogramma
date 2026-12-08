@@ -34,6 +34,7 @@
       <button type="button" role="tab" data-tab="gantt" aria-selected="true">Gantt</button>
       <button type="button" role="tab" data-tab="table">Attività</button>
       <button type="button" role="tab" data-tab="settings">Produttività</button>
+      <button type="button" role="tab" data-tab="classes">Classificazione</button>
     </nav>
 
     <section class="card tab" id="tab-gantt">
@@ -59,6 +60,24 @@
         <tbody></tbody>
       </table>
       <p class="muted small">Durata = quantità ÷ (produttività × squadre), arrotondata al giorno lavorativo. Le modifiche si salvano in questo browser.</p>
+    </section>
+
+    <section class="card tab" id="tab-classes" hidden>
+      <h2>Oggetti selezionati nel modello</h2>
+      <div class="assign">
+        <span>Seleziona gli oggetti nel 3D, poi assegnali a</span>
+        <select id="assign-cat"></select>
+        <button id="assign" type="button">Assegna la selezione</button>
+      </div>
+      <p class="muted small"><span id="manual-info"></span> <button id="clear-manual" type="button" class="link" hidden>Annulla le assegnazioni a mano</button></p>
+
+      <h2>Classi IFC del modello</h2>
+      <p class="muted small">Scegli a quale lavorazione va ogni classe, oppure escludila. In cima le classi che il riconoscimento automatico non usa. Clic sul nome per selezionare quegli oggetti nel modello.</p>
+      <table id="classes">
+        <thead><tr><th>Classe IFC</th><th>Oggetti</th><th>Lavorazione</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted small">Priorità: assegnazione a mano › regola per classe › riconoscimento automatico. Le scelte si salvano in questo browser.</p>
     </section>
 
     <script type="module" src="/src/main.ts"></script>

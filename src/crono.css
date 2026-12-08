@@ -40,3 +40,14 @@ body.crono { padding: 14px 16px 24px; }
 #prod input { width: 72px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; text-align: right; }
 #prod th:nth-child(n+2) { text-align: left; }
 #prod tr.unused td { color: var(--muted); }
+
+.assign { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.assign select, #classes select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+#classes select { width: 100%; max-width: 280px; }
+#classes tr.unmapped td:first-child a { font-weight: 600; color: #b3261e; }
+#classes a, .kpi a { color: var(--accent); }
+#classes th:nth-child(2) { text-align: right; }
+#classes th:nth-child(3) { text-align: left; }
+#tab-classes h2 { margin-top: 4px; }
+#tab-classes h2 + .muted { margin-top: -6px; }
+button.link { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; cursor: pointer; }

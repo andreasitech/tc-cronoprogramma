@@ -2,12 +2,13 @@ import "./style.css";
 import "./crono.css";
 import * as WorkspaceAPI from "trimble-connect-workspace-api";
 import { isEmbedded } from "./embed";
-import { readModel, type ModelElement } from "./model";
+import { categoryOf, classSummary, loadBoxes, needBoxes, readModel, toElements, type ModelElement, type Overrides, type RawObject } from "./model";
+import { assignSelection, loadSaved, resolveObjects, saveSaved } from "./overrides";
 import { buildSchedule, workday, type Activity, type Schedule } from "./schedule";
-import { CATEGORIES, defaultSettings, type Settings } from "./rules";
+import { CATEGORIES, catByKey, defaultSettings, type Settings } from "./rules";
 import { GROUP_COLORS, renderGantt } from "./gantt";
 import { download, toCsv, toMsProjectXml } from "./export";
-import { mockElements } from "./mock";
+import { mockObjects } from "./mock";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const statusEl = $("status");
@@ -20,8 +21,11 @@ const fmt = (d: Date) => d.toLocaleDateString("it-IT", { day: "2-digit", month: 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let api: WorkspaceAPI.WorkspaceAPI | null = null;
+let raw: RawObject[] = [];
 let elements: ModelElement[] = [];
 let unclassified = 0;
+const saved = loadSaved();
+const ov: Overrides = { classMap: saved.classMap, objects: new Map() };
 let schedule: Schedule | null = null;
 let simDay: number | null = null;
 
@@ -88,7 +92,7 @@ function renderKpis(s: Schedule) {
     ["Durata", `${s.totalDays} gg lav.`, `circa ${Math.round(s.totalDays / 21.5 * 10) / 10} mesi`],
     ["Inizio → fine", fmt(s.start), `fine ${fmt(s.end)}`],
     ["Attività", String(s.activities.length), `${crit} sul percorso critico`],
-    ["Oggetti del modello", String(objs), `${s.storeys.length} piani${unclassified ? ` · ${unclassified} non classificati` : ""}`],
+    ["Oggetti del modello", String(objs), `${s.storeys.length} piani${unclassified ? ` · <a href="#" data-goto="classes">${unclassified} non classificati</a>` : ""}`],
     ...(est ? [["Quantità stimate", String(est), "oggetti senza quantità nel modello: stimate dall'ingombro"]] : []),
   ].map(([l, v, sub]) => `<div class="kpi"><span class="label">${l}</span><span class="value">${v}</span><span class="sub">${sub}</span></div>`).join("");
 }
@@ -115,7 +119,13 @@ function renderSettings() {
 }
 
 function renderAll() {
-  if (!elements.length) return;
+  if (!elements.length) {
+    schedule = null;
+    $("kpis").innerHTML = "";
+    $("gantt").innerHTML = `<p class="muted">Nessun oggetto assegnato a una lavorazione. Apri la scheda <a href="#" data-goto="classes">Classificazione</a> per assegnare le classi del modello.</p>`;
+    $("acts").querySelector("tbody")!.innerHTML = "";
+    return;
+  }
   schedule = buildSchedule(elements, settings);
   const s = schedule;
   renderKpis(s);
@@ -142,30 +152,109 @@ function setDay(d: number) {
   applySimulation();
 }
 
+// ---- classificazione ----
+const catOptions = (selected: string, autoLabel?: string) =>
+  (autoLabel !== undefined ? `<option value=""${selected === "" ? " selected" : ""}>${esc(autoLabel)}</option>` : "") +
+  CATEGORIES.map((c) => `<option value="${c.key}"${selected === c.key ? " selected" : ""}>${c.label}</option>`).join("") +
+  `<option value="exclude"${selected === "exclude" ? " selected" : ""}>Escludi dal cronoprogramma</option>`;
+
+function renderClasses() {
+  const rows = classSummary(raw, ov);
+  $("classes").querySelector("tbody")!.innerHTML = rows.map((r) => {
+    const auto = r.auto ? `Automatico: ${catByKey.get(r.auto)!.label}` : "Automatico: non usata";
+    const pretty = r.cls.replace(/^IFC/, "Ifc").replace(/^Ifc(.)(.*)$/, (_m, a: string, b: string) => `Ifc${a}${b.toLowerCase()}`);
+    return `<tr class="${r.auto || r.mapped ? "" : "unmapped"}"><td><a href="#" data-cls="${esc(r.cls)}" title="Seleziona questi oggetti nel modello">${esc(pretty)}</a></td>` +
+      `<td class="num">${r.count}</td><td><select data-cls="${esc(r.cls)}">${catOptions(r.mapped ?? "", auto)}</select></td></tr>`;
+  }).join("");
+  const manual = ov.objects.size;
+  $("manual-info").textContent = manual ? `${manual} oggetti assegnati a mano.` : "";
+  $("clear-manual").hidden = !manual && !Object.keys(saved.objects).length;
+}
+
+/** Ricalcola dopo un cambio di classificazione: stima le quantità mancanti e ridisegna */
+async function reclassify() {
+  if (api) {
+    const need = needBoxes(raw, ov);
+    if (need.length) await loadBoxes(api, need, setStatus);
+  }
+  elements = toElements(raw, ov);
+  unclassified = raw.filter((o) => !categoryOf(o, ov) && ov.objects.get(`${o.modelId}:${o.id}`) !== "exclude" && ov.classMap[o.cls] !== "exclude").length;
+  console.info("[cronoprogramma] oggetti assegnati", elements.length, "non classificati", unclassified);
+  renderSettings();
+  renderClasses();
+  try { renderAll(); } catch (e) { console.error("[cronoprogramma] calcolo", e); throw new Error(`calcolo del cronoprogramma: ${(e as Error).message}`); }
+}
+
+async function selectClassInModel(cls: string) {
+  if (!api) return;
+  const byModel = new Map<string, number[]>();
+  for (const o of raw) if (o.cls === cls) byModel.set(o.modelId, [...(byModel.get(o.modelId) ?? []), o.id]);
+  const sel = { modelObjectIds: [...byModel].map(([modelId, objectRuntimeIds]) => ({ modelId, objectRuntimeIds })) };
+  await api.viewer.setSelection(sel, "set");
+  await api.viewer.setCamera(sel, { animationTime: 600 } as never);
+}
+
+function openTab(name: string) {
+  document.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === name)));
+  document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.id !== `tab-${name}`));
+}
+
 // ---- avvio ----
 async function load() {
   if (api) {
     setStatus("Lettura del modello…");
-    const r = await readModel(api, setStatus);
-    console.info("[cronoprogramma] oggetti riconosciuti", r.elements.length, "non classificati", r.unclassified);
-    elements = r.elements;
-    unclassified = r.unclassified;
-    if (!elements.length) throw new Error("Nessun oggetto riconosciuto nel modello (pilastri, travi, solai, muri…). Il modello è un IFC?");
+    raw = await readModel(api, setStatus);
   } else {
-    elements = mockElements();
+    raw = mockObjects();
   }
-  renderSettings();
-  try { renderAll(); } catch (e) { console.error("[cronoprogramma] calcolo", e); throw new Error(`calcolo del cronoprogramma: ${(e as Error).message}`); }
-  setStatus(api ? `Bozza generata da ${elements.length} oggetti. Clicca un'attività per vederla nel modello.`
+  ov.objects = await resolveObjects(api, raw, saved);
+  await reclassify();
+  if (!elements.length) openTab("classes");
+  setStatus(!elements.length ? "Nessun oggetto riconosciuto: assegna le classi del modello nella scheda Classificazione."
+    : api ? `Bozza generata da ${elements.length} oggetti. Clicca un'attività per vederla nel modello.`
     : "Modalità demo: edificio di esempio (la pagina non è dentro il visualizzatore 3D di Trimble Connect)");
 }
 
 function wire() {
   document.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
-    b.addEventListener("click", () => {
-      document.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.id !== `tab-${b.dataset.tab}`));
-    }));
+    b.addEventListener("click", () => openTab(b.dataset.tab!)));
+  document.addEventListener("click", (e) => {
+    const go = (e.target as HTMLElement).closest<HTMLElement>("[data-goto]");
+    if (go) { e.preventDefault(); openTab(go.dataset.goto!); }
+  });
+
+  $("assign-cat").innerHTML = catOptions("murature");
+  $("assign").addEventListener("click", async () => {
+    if (!api) { setStatus("In modalità demo non c'è un modello da cui selezionare: prova la regola per classe qui sotto."); return; }
+    const cat = $<HTMLSelectElement>("assign-cat").value;
+    try {
+      const n = await assignSelection(api, cat, saved, ov);
+      if (!n) { setStatus("Nessun oggetto selezionato nel modello: selezionali nel 3D e premi di nuovo."); return; }
+      await reclassify();
+      setStatus(`${n} oggetti ${cat === "exclude" ? "esclusi dal cronoprogramma" : `assegnati a ${catByKey.get(cat)!.label}`}.`);
+    } catch (err) { console.error(err); setStatus(`Errore nell'assegnazione: ${(err as Error).message}`, true); }
+  });
+  $("clear-manual").addEventListener("click", async () => {
+    saved.objects = {};
+    ov.objects = new Map();
+    saveSaved(saved);
+    await reclassify();
+    setStatus("Assegnazioni a mano annullate.");
+  });
+  $("classes").addEventListener("change", async (e) => {
+    const sel = e.target as HTMLSelectElement;
+    const cls = sel.dataset.cls;
+    if (!cls) return;
+    if (sel.value) saved.classMap[cls] = sel.value; else delete saved.classMap[cls];
+    ov.classMap = saved.classMap;
+    saveSaved(saved);
+    try { await reclassify(); setStatus("Classificazione aggiornata."); }
+    catch (err) { console.error(err); setStatus(`Errore: ${(err as Error).message}`, true); }
+  });
+  $("classes").addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-cls]");
+    if (a) { e.preventDefault(); selectClassInModel(a.dataset.cls!); }
+  });
 
   $("acts").addEventListener("click", (e) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>("tr[data-id]")?.dataset.id;

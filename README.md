@@ -7,6 +7,7 @@ Legge gli oggetti del modello caricato nel visualizzatore 3D e genera una **bozz
 3. un'attività per piano × lavorazione; sequenza: fondazioni → per ogni piano solaio → pilastri/setti → travi; murature, serramenti, impianti e finiture sotto il solaio superiore; la stessa squadra sale di piano in piano
 4. durata = quantità ÷ (produttività × squadre), giorni lavorativi lun–ven; percorso critico
 5. Gantt, simulazione 4D nel modello, esportazione CSV (Excel) e XML (MS Project)
+6. scheda **Classificazione**: si assegnano a una lavorazione (o si escludono) intere classi IFC oppure gli oggetti selezionati nel 3D. Priorità: a mano › per classe › automatico. Gli oggetti sono ricordati con il GUID IFC
 
 Stack: TypeScript + Vite, `trimble-connect-workspace-api`. Nessun backend.
 
@@ -29,7 +30,8 @@ Visualizzatore 3D del progetto → Menu → Impostazioni → Estensioni → aggi
 
 | File | Cosa fa |
 |---|---|
-| `src/model.ts` | lettura di oggetti, piani e quantità dal visualizzatore |
+| `src/model.ts` | lettura di oggetti, piani e quantità dal visualizzatore; classificazione |
+| `src/overrides.ts` | assegnazioni manuali per classe e per oggetto, salvate nel browser |
 | `src/rules.ts` | lavorazioni, riconoscimento delle classi IFC, produttività predefinite |
 | `src/schedule.ts` | attività, precedenze, durate, percorso critico |
 | `src/gantt.ts` | Gantt in SVG |
@@ -39,4 +41,4 @@ Visualizzatore 3D del progetto → Menu → Impostazioni → Estensioni → aggi
 
 ## Limiti del prototipo
 
-Niente festività né calendario di cantiere; regole di sequenza fisse (modificabili nel codice); produttività salvate solo nel browser.
+Niente festività né calendario di cantiere; regole di sequenza fisse (modificabili nel codice); produttività e classificazione salvate solo nel browser.
