@@ -35,13 +35,13 @@ function loadSettings(): Settings {
   const d = defaultSettings();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Settings> | null;
-    if (saved) return { ...d, ...saved, prod: { ...d.prod, ...saved.prod }, startDate: d.startDate };
+    if (saved) return { ...d, ...saved, prod: { ...d.prod, ...saved.prod } };
   } catch { /* storage non disponibile */ }
   return d;
 }
 let settings = loadSettings();
 function saveSettings() {
-  try { localStorage.setItem(KEY, JSON.stringify({ prod: settings.prod, curingDays: settings.curingDays })); } catch { /* ignora */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ prod: settings.prod, curingDays: settings.curingDays, startDate: settings.startDate })); } catch { /* ignora */ }
 }
 const kOf = (cat: string) => kindOf(settings, cat);
 /** lavorazioni a cui è appena stata cambiata l'unità: la produttività va verificata */
@@ -342,7 +342,7 @@ function wire() {
   }, true);
   $("start").addEventListener("change", (e) => {
     const v = (e.target as HTMLInputElement).value;
-    if (v) { settings.startDate = v; renderAll(); }
+    if (v) { settings.startDate = v; saveSettings(); renderAll(); }
   });
   $("curing").addEventListener("change", (e) => {
     settings.curingDays = Math.max(0, Number((e.target as HTMLInputElement).value) || 0);
