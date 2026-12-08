@@ -8,6 +8,7 @@ Legge gli oggetti del modello caricato nel visualizzatore 3D e genera una **bozz
 4. durata = quantità ÷ (produttività × squadre), giorni lavorativi lun–ven; percorso critico
 5. Gantt, simulazione 4D nel modello, esportazione CSV (Excel) e XML (MS Project)
 6. scheda **Classificazione**: si assegnano a una lavorazione (o si escludono) intere classi IFC oppure gli oggetti selezionati nel 3D. Priorità: a mano › per classe › automatico. Gli oggetti sono ricordati con il GUID IFC
+8. **versioni salvate** nel progetto Trimble Connect (cartella «Cronoprogramma», un file JSON per versione con date congelate e tutte le impostazioni). All'apertura si carica l'ultima versione; modificando le impostazioni diventa una bozza, confrontata con l'ultima versione aperta. Caricamento: `files/fs/initiate` → PUT → `files/fs/commit` (come nell'SDK ufficiale); serve il consenso all'uso del token
 7. quantità corrette a mano per attività (scheda Attività), selezione nel 3D degli oggetti con quantità stimata, unità di misura scelta per lavorazione (volume, superficie, lunghezza o numero di pezzi)
 
 Stack: TypeScript + Vite, `trimble-connect-workspace-api`. Nessun backend.
@@ -32,6 +33,8 @@ Visualizzatore 3D del progetto → Menu → Impostazioni → Estensioni → aggi
 | File | Cosa fa |
 |---|---|
 | `src/model.ts` | lettura di oggetti, piani e quantità dal visualizzatore; classificazione |
+| `src/storage.ts` | salvataggio e lettura delle versioni nel progetto (in demo: nel browser) |
+| `src/snapshot.ts` | formato della versione salvata |
 | `src/overrides.ts` | assegnazioni manuali per classe e per oggetto, salvate nel browser |
 | `src/rules.ts` | lavorazioni, riconoscimento delle classi IFC, produttività predefinite |
 | `src/schedule.ts` | attività, precedenze, durate, percorso critico |

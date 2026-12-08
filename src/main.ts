@@ -9,6 +9,8 @@ import { CATEGORIES, catByKey, defaultSettings, GENERIC_PROD, kindOf, KIND_LABEL
 import { GROUP_COLORS, renderGantt } from "./gantt";
 import { download, toCsv, toMsProjectXml } from "./export";
 import { mockObjects } from "./mock";
+import { fromSnapshot, isSnapshot, toSnapshot, type Snapshot } from "./snapshot";
+import { localStore, trimbleStore, type SavedVersion, type VersionStore } from "./storage";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const statusEl = $("status");
@@ -27,6 +29,26 @@ let unclassified = 0;
 const saved = loadSaved();
 const ov: Overrides = { classMap: saved.classMap, objects: new Map() };
 let schedule: Schedule | null = null;
+
+// ---- versioni salvate ----
+let store: VersionStore | null = null;
+let versions: SavedVersion[] = [];
+/** cosa si sta guardando: una versione salvata (congelata) o la bozza ricalcolata dal modello */
+let current: { kind: "saved"; v: SavedVersion; snap: Snapshot } | { kind: "draft" } = { kind: "draft" };
+/** ultima versione salvata aperta o salvata: riferimento per il confronto con la bozza */
+let reference: { v: SavedVersion; snap: Snapshot } | null = null;
+let applyingSnapshot = false;
+/** una modifica alle impostazioni trasforma la versione salvata in una bozza da ricalcolare */
+function toDraft() {
+  if (applyingSnapshot || current.kind === "draft") return;
+  current = { kind: "draft" };
+}
+
+// token d'accesso inviato da Trimble Connect dopo il consenso
+let token = "";
+let tokenResolve: (t: string) => void = () => {};
+const tokenPromise = new Promise<string>((r) => (tokenResolve = r));
+const tokenSource = { get: () => token, wait: () => (token ? Promise.resolve(token) : tokenPromise) };
 let simDay: number | null = null;
 
 // ---- impostazioni (salvate nel browser) ----
@@ -41,6 +63,7 @@ function loadSettings(): Settings {
 }
 let settings = loadSettings();
 function saveSettings() {
+  toDraft();
   try { localStorage.setItem(KEY, JSON.stringify({ prod: settings.prod, curingDays: settings.curingDays, startDate: settings.startDate })); } catch { /* ignora */ }
 }
 const kOf = (cat: string) => kindOf(settings, cat);
@@ -53,6 +76,7 @@ let manualQty: Record<string, number> = (() => {
   try { return JSON.parse(localStorage.getItem(QKEY) ?? "{}") ?? {}; } catch { return {}; }
 })();
 function saveManualQty() {
+  toDraft();
   try { localStorage.setItem(QKEY, JSON.stringify(manualQty)); } catch { /* ignora */ }
 }
 
@@ -165,7 +189,8 @@ function renderAll() {
     $("acts").querySelector("tbody")!.innerHTML = "";
     return;
   }
-  schedule = buildSchedule(elements, settings, manualQty);
+  schedule = current.kind === "saved" ? fromSnapshot(current.snap, elements) : buildSchedule(elements, settings, manualQty);
+  renderVersionBar();
   const s = schedule;
   renderKpis(s);
   dayEl.max = String(s.totalDays);
@@ -238,6 +263,110 @@ function openTab(name: string) {
   document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.id !== `tab-${name}`));
 }
 
+// ---- versioni: interfaccia ----
+const fmtDT = (d: Date) => d.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+function renderVersionBar() {
+  const st = $("ver-state");
+  if (current.kind === "saved") {
+    st.innerHTML = `<span class="badge saved">Versione salvata</span> <strong>${esc(current.v.name)}</strong> <span class="muted">· ${fmtDT(current.v.date)}${current.v.author ? ` · ${esc(current.v.author)}` : ""}</span>`;
+  } else {
+    let delta = "";
+    if (reference && schedule) {
+      const d = schedule.totalDays - reference.snap.schedule.totalDays;
+      delta = ` <span class="muted">· ${d === 0 ? "stessa durata di" : `${d > 0 ? "+" : ""}${d} gg lav. rispetto a`} «${esc(reference.v.name)}»</span>`;
+    }
+    st.innerHTML = `<span class="badge draft">Bozza non salvata</span> <span class="muted">ricalcolata dal modello</span>${delta}`;
+  }
+  const sel = $<HTMLSelectElement>("ver-list");
+  sel.innerHTML = `<option value="">${versions.length ? "Apri una versione salvata…" : "Nessuna versione salvata"}</option>` +
+    versions.map((v) => `<option value="${esc(v.id)}">${esc(v.name)} · ${fmtDT(v.date)}${v.author ? ` · ${esc(v.author)}` : ""}</option>`).join("") +
+    (current.kind === "saved" ? `<option value="__draft">Ricalcola dal modello (bozza)</option>` : "");
+  sel.disabled = !store;
+  $<HTMLButtonElement>("ver-save").disabled = !store || !schedule;
+}
+
+function verInfo(msg: string, error = false, retry = false) {
+  const el = $("ver-info");
+  el.innerHTML = esc(msg) + (retry ? ' <button type="button" class="link" id="ver-retry">Riprova</button>' : "");
+  el.classList.toggle("error", error);
+  if (retry) $("ver-retry").addEventListener("click", () => initStore(true));
+}
+
+async function initStore(openLatest: boolean) {
+  try {
+    if (api) {
+      verInfo("Collegamento al progetto per le versioni salvate… (se compare, accetta la richiesta di consenso)");
+      store = await trimbleStore(api, tokenSource);
+    } else {
+      store = localStore();
+    }
+    versions = await store.list();
+    verInfo(store.shared ? "Le versioni si salvano nel progetto, cartella «Cronoprogramma»: le vede tutto il team." : "Modalità demo: le versioni restano in questo browser.");
+    if (openLatest && versions.length) await openVersion(versions[0].id);
+    else renderVersionBar();
+  } catch (e) {
+    console.error("[cronoprogramma] versioni", e);
+    store = null;
+    verInfo(`Versioni non disponibili: ${(e as Error).message}`, true, true);
+    renderVersionBar();
+  }
+}
+
+async function openVersion(id: string) {
+  if (!store) return;
+  const v = versions.find((x) => x.id === id);
+  if (!v) return;
+  setStatus(`Apertura della versione «${v.name}»…`);
+  const snap = await store.load(id);
+  if (!isSnapshot(snap)) throw new Error("il file non è una versione del cronoprogramma");
+  // si adottano le impostazioni della versione, così un ricalcolo parte dalle stesse basi
+  applyingSnapshot = true;
+  try {
+    settings = { ...defaultSettings(), ...snap.settings, prod: { ...defaultSettings().prod, ...snap.settings.prod } };
+    saveSettings();
+    manualQty = { ...snap.manualQty };
+    saveManualQty();
+    saved.classMap = { ...snap.classMap };
+    saved.objects = { ...snap.objects };
+    ov.classMap = saved.classMap;
+    saveSaved(saved);
+    ov.objects = await resolveObjects(api, raw, saved);
+    current = { kind: "saved", v, snap };
+    reference = { v, snap };
+    checkProd.clear();
+    await reclassify();
+  } finally {
+    applyingSnapshot = false;
+  }
+  setStatus(`Versione «${v.name}» aperta. Modificando le impostazioni diventa una bozza da salvare di nuovo.`);
+}
+
+async function saveVersion() {
+  if (!store || !schedule) return;
+  const input = $<HTMLInputElement>("ver-name");
+  const name = input.value.trim() || `Versione ${new Date().toLocaleDateString("it-IT")} ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}`;
+  const btn = $<HTMLButtonElement>("ver-save");
+  btn.disabled = true;
+  setStatus(`Salvataggio di «${name}»…`);
+  try {
+    const snap = toSnapshot(name, schedule, settings, manualQty, saved.classMap, saved.objects);
+    const v = await store.save(name, snap);
+    versions = await store.list().catch(() => [v, ...versions]);
+    const listed = versions.find((x) => x.id === v.id) ?? v;
+    current = { kind: "saved", v: listed, snap };
+    reference = { v: listed, snap };
+    input.value = "";
+    renderAll();
+    setStatus(`Versione «${name}» salvata${store.shared ? " nel progetto, cartella «Cronoprogramma»" : ""}.`);
+  } catch (e) {
+    console.error("[cronoprogramma] salvataggio", e);
+    setStatus(`Salvataggio non riuscito: ${(e as Error).message}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // ---- avvio ----
 async function load() {
   if (api) {
@@ -268,6 +397,7 @@ function wire() {
     const cat = $<HTMLSelectElement>("assign-cat").value;
     try {
       const n = await assignSelection(api, cat, saved, ov);
+      if (n) toDraft();
       if (!n) { setStatus("Nessun oggetto selezionato nel modello: selezionali nel 3D e premi di nuovo."); return; }
       await reclassify();
       setStatus(`${n} oggetti ${cat === "exclude" ? "esclusi dal cronoprogramma" : `assegnati a ${catByKey.get(cat)!.label}`}.`);
@@ -277,6 +407,7 @@ function wire() {
     saved.objects = {};
     ov.objects = new Map();
     saveSaved(saved);
+    toDraft();
     await reclassify();
     setStatus("Assegnazioni a mano annullate.");
   });
@@ -287,6 +418,7 @@ function wire() {
     if (sel.value) saved.classMap[cls] = sel.value; else delete saved.classMap[cls];
     ov.classMap = saved.classMap;
     saveSaved(saved);
+    toDraft();
     try { await reclassify(); setStatus("Classificazione aggiornata."); }
     catch (err) { console.error(err); setStatus(`Errore: ${(err as Error).message}`, true); }
   });
@@ -376,6 +508,16 @@ function wire() {
   $("export-xlsx").addEventListener("click", () => schedule && download(toCsv(schedule), `${name()}.csv`, "text/csv;charset=utf-8"));
   $("export-mpp").addEventListener("click", () => schedule && download(toMsProjectXml(schedule, "Cronoprogramma dal modello"), `${name()}.xml`, "application/xml"));
   $("reload").addEventListener("click", () => run());
+  $("ver-save").addEventListener("click", saveVersion);
+  $("ver-name").addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter") saveVersion(); });
+  $("ver-list").addEventListener("change", async (e) => {
+    const sel = e.target as HTMLSelectElement;
+    const id = sel.value;
+    sel.value = "";
+    if (!id) return;
+    if (id === "__draft") { current = { kind: "draft" }; renderAll(); setStatus("Bozza ricalcolata dal modello con le impostazioni attuali."); return; }
+    try { await openVersion(id); } catch (err) { console.error(err); setStatus(`Apertura non riuscita: ${(err as Error).message}`, true); }
+  });
 }
 
 async function run() {
@@ -389,13 +531,16 @@ async function start() {
   wire();
   if (isEmbedded()) {
     try {
-      api = await WorkspaceAPI.connect(window.parent, () => {}, 30000);
+      api = await WorkspaceAPI.connect(window.parent, ((event: string, args: { data?: unknown }) => {
+        if (event === "extension.accessToken" && typeof args?.data === "string") { token = args.data; tokenResolve(token); }
+      }) as unknown as WorkspaceAPI.WorkspaceEventCallback, 30000);
     } catch (e) {
       setStatus(`Errore di connessione: ${(e as Error).message}`, true);
       return;
     }
   }
   await run();
+  await initStore(true);
 }
 
 start();

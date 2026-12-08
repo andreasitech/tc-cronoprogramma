@@ -34,6 +34,11 @@ export interface Schedule {
   storeys: string[];
 }
 
+/** Identificativo dell'attività a cui appartiene un oggetto: fondazioni e coperture sono uniche per l'edificio */
+export function activityId(cat: string, storey: string): string {
+  return cat === "fondazioni" ? "fondazioni@Edificio" : cat === "coperture" ? "coperture@Copertura" : `${cat}@${storey}`;
+}
+
 const STRUCT_STEPS = [["solai"], ["pilastri", "setti"], ["travi"]];
 
 /** Data del giorno lavorativo n (0 = primo giorno), saltando sabato e domenica */
