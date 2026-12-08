@@ -1,0 +1,9 @@
+{
+  "title": "Cronoprogramma dal modello",
+  "description": "Bozza di cronoprogramma generata dal modello: attività per piano e categoria, durate, Gantt e simulazione 4D",
+  "icon": "https://andreasitech.github.io/tc-cronoprogramma/icon.svg",
+  "url": "https://andreasitech.github.io/tc-cronoprogramma/index.html",
+  "infoUrl": "https://andreasitech.github.io/tc-cronoprogramma/",
+  "extensionType": ["3dviewer"],
+  "enabled": true
+}

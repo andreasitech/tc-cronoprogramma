@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cronoprogramma dal modello</title>
+  </head>
+  <body class="crono">
+    <header class="top">
+      <div>
+        <h1>Cronoprogramma dal modello</h1>
+        <p id="status" class="muted">Connessione al visualizzatore 3D…</p>
+      </div>
+      <div class="controls">
+        <button id="export-xlsx" type="button" class="secondary">Excel (CSV)</button>
+        <button id="export-mpp" type="button" class="secondary">MS Project</button>
+        <button id="reload" type="button">Rileggi modello</button>
+      </div>
+    </header>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="card sim">
+      <div class="sim-row">
+        <button id="play" type="button" class="secondary" title="Avvia o ferma la simulazione">▶ 4D</button>
+        <input id="day" type="range" min="0" max="0" value="0" />
+        <span id="day-label" class="day-label"></span>
+        <button id="reset-view" type="button" class="secondary" title="Mostra di nuovo tutto il modello">Ripristina vista</button>
+      </div>
+      <p class="muted small" id="sim-legend">Simulazione 4D: completato con i colori originali, <span class="dot progress"></span> in corso, non ancora iniziato nascosto.</p>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="gantt" aria-selected="true">Gantt</button>
+      <button type="button" role="tab" data-tab="table">Attività</button>
+      <button type="button" role="tab" data-tab="settings">Produttività</button>
+    </nav>
+
+    <section class="card tab" id="tab-gantt">
+      <div class="legend" id="legend"></div>
+      <div class="gantt-wrap" id="gantt"></div>
+    </section>
+
+    <section class="card tab" id="tab-table" hidden>
+      <table id="acts">
+        <thead><tr><th>Attività</th><th>Quantità</th><th>Gg</th><th>Inizio</th><th>Fine</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section class="card tab" id="tab-settings" hidden>
+      <div class="settings-top">
+        <label>Inizio lavori <input id="start" type="date" /></label>
+        <label>Attesa dopo il getto del solaio <input id="curing" type="number" min="0" max="30" step="1" /> gg lav.</label>
+        <button id="defaults" type="button" class="secondary">Valori predefiniti</button>
+      </div>
+      <table id="prod">
+        <thead><tr><th>Lavorazione</th><th>Produttività per squadra</th><th>Squadre</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted small">Durata = quantità ÷ (produttività × squadre), arrotondata al giorno lavorativo. Le modifiche si salvano in questo browser.</p>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

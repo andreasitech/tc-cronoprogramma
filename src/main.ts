@@ -1,0 +1,242 @@
+import "./style.css";
+import "./crono.css";
+import * as WorkspaceAPI from "trimble-connect-workspace-api";
+import { isEmbedded } from "./embed";
+import { readModel, type ModelElement } from "./model";
+import { buildSchedule, workday, type Activity, type Schedule } from "./schedule";
+import { CATEGORIES, defaultSettings, type Settings } from "./rules";
+import { GROUP_COLORS, renderGantt } from "./gantt";
+import { download, toCsv, toMsProjectXml } from "./export";
+import { mockElements } from "./mock";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const statusEl = $("status");
+const dayEl = $<HTMLInputElement>("day");
+const setStatus = (msg: string, error = false) => {
+  statusEl.textContent = `${msg}  ·  versione ${__BUILD__}`;
+  statusEl.classList.toggle("error", error);
+};
+const fmt = (d: Date) => d.toLocaleDateString("it-IT", { day: "2-digit", month: "short", year: "numeric" });
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+let api: WorkspaceAPI.WorkspaceAPI | null = null;
+let elements: ModelElement[] = [];
+let unclassified = 0;
+let schedule: Schedule | null = null;
+let simDay: number | null = null;
+
+// ---- impostazioni (salvate nel browser) ----
+const KEY = "tc-crono-settings";
+function loadSettings(): Settings {
+  const d = defaultSettings();
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Settings> | null;
+    if (saved) return { ...d, ...saved, prod: { ...d.prod, ...saved.prod }, startDate: d.startDate };
+  } catch { /* storage non disponibile */ }
+  return d;
+}
+let settings = loadSettings();
+function saveSettings() {
+  try { localStorage.setItem(KEY, JSON.stringify({ prod: settings.prod, curingDays: settings.curingDays })); } catch { /* ignora */ }
+}
+
+// ---- visualizzatore 3D ----
+const selectorOf = (acts: Activity[]): WorkspaceAPI.ObjectSelector => {
+  const byModel = new Map<string, number[]>();
+  for (const a of acts) for (const [m, ids] of a.objects) byModel.set(m, [...(byModel.get(m) ?? []), ...ids]);
+  return { modelObjectIds: [...byModel].map(([modelId, objectRuntimeIds]) => ({ modelId, objectRuntimeIds })) };
+};
+
+async function showInModel(a: Activity) {
+  if (!api) return;
+  const sel = selectorOf([a]);
+  await api.viewer.setSelection(sel, "set");
+  await api.viewer.setCamera(sel, { animationTime: 600 } as never);
+}
+
+let simBusy = false, simPending = false;
+async function applySimulation() {
+  if (!api || !schedule || simDay === null) return;
+  if (simBusy) { simPending = true; return; }
+  simBusy = true;
+  const d = simDay;
+  const done = schedule.activities.filter((a) => a.ef <= d);
+  const doing = schedule.activities.filter((a) => a.es <= d && a.ef > d);
+  const todo = schedule.activities.filter((a) => a.es > d);
+  try {
+    if (todo.length) await api.viewer.setObjectState(selectorOf(todo), { visible: false });
+    if (done.length) await api.viewer.setObjectState(selectorOf(done), { visible: true, color: "reset" });
+    if (doing.length) await api.viewer.setObjectState(selectorOf(doing), { visible: true, color: "#f08c00" });
+  } catch (e) { console.error(e); }
+  simBusy = false;
+  if (simPending) { simPending = false; applySimulation(); }
+}
+
+async function resetView() {
+  stopPlay();
+  simDay = null;
+  if (api) await api.viewer.setObjectState(undefined, { visible: "reset", color: "reset" });
+  renderAll();
+}
+
+// ---- disegno ----
+function renderKpis(s: Schedule) {
+  const crit = s.activities.filter((a) => a.critical).length;
+  const est = s.activities.reduce((n, a) => n + a.estimated, 0);
+  const objs = s.activities.reduce((n, a) => n + a.count, 0);
+  $("kpis").innerHTML = [
+    ["Durata", `${s.totalDays} gg lav.`, `circa ${Math.round(s.totalDays / 21.5 * 10) / 10} mesi`],
+    ["Inizio → fine", fmt(s.start), `fine ${fmt(s.end)}`],
+    ["Attività", String(s.activities.length), `${crit} sul percorso critico`],
+    ["Oggetti del modello", String(objs), `${s.storeys.length} piani${unclassified ? ` · ${unclassified} non classificati` : ""}`],
+    ...(est ? [["Quantità stimate", String(est), "oggetti senza quantità nel modello: stimate dall'ingombro"]] : []),
+  ].map(([l, v, sub]) => `<div class="kpi"><span class="label">${l}</span><span class="value">${v}</span><span class="sub">${sub}</span></div>`).join("");
+}
+
+function renderTable(s: Schedule) {
+  $("acts").querySelector("tbody")!.innerHTML = s.activities.map((a) =>
+    `<tr data-id="${esc(a.id)}" class="clickable${a.critical ? " critical" : ""}">` +
+    `<td><span class="dot" style="background:${GROUP_COLORS[a.group]}"></span>${esc(a.label)}</td>` +
+    `<td class="num">${a.qty.toLocaleString("it-IT", { maximumFractionDigits: 1 })} ${a.unit}${a.estimated ? ' <span class="muted" title="Quantità stimata dall\'ingombro per alcuni oggetti">*</span>' : ""}</td>` +
+    `<td class="num">${a.days}</td><td>${a.start.toLocaleDateString("it-IT")}</td><td>${a.end.toLocaleDateString("it-IT")}</td></tr>`,
+  ).join("");
+}
+
+function renderSettings() {
+  $<HTMLInputElement>("start").value = settings.startDate;
+  $<HTMLInputElement>("curing").value = String(settings.curingDays);
+  const used = new Set(elements.map((e) => e.cat));
+  $("prod").querySelector("tbody")!.innerHTML = CATEGORIES.map((c) => {
+    const p = settings.prod[c.key];
+    return `<tr class="${used.has(c.key) ? "" : "unused"}"><td>${c.label}${used.has(c.key) ? "" : ' <span class="muted small">(non nel modello)</span>'}</td>` +
+      `<td><input type="number" min="0.1" step="0.1" data-k="${c.key}" data-f="prod" value="${p.prod}" /> ${c.unit}/giorno</td>` +
+      `<td><input type="number" min="1" max="20" step="1" data-k="${c.key}" data-f="crews" value="${p.crews}" /></td></tr>`;
+  }).join("");
+}
+
+function renderAll() {
+  if (!elements.length) return;
+  schedule = buildSchedule(elements, settings);
+  const s = schedule;
+  renderKpis(s);
+  dayEl.max = String(s.totalDays);
+  if (simDay !== null) dayEl.value = String(simDay);
+  $("day-label").textContent = simDay === null ? "Trascina per simulare" : fmt(workday(s.start, Math.min(simDay, Math.max(0, s.totalDays - 1))));
+  $("legend").innerHTML = Object.entries(GROUP_COLORS).map(([g, c]) => `<span><span class="dot" style="background:${c}"></span>${g}</span>`).join("") +
+    `<span><span class="dot" style="background:#fff;border:2px solid #b3261e"></span>Percorso critico</span><span>Clic su una riga: la mostra nel modello</span>`;
+  const g = $("gantt");
+  g.replaceChildren(renderGantt(s, simDay, showInModel));
+  renderTable(s);
+}
+
+// ---- simulazione: riproduzione ----
+let timer: number | undefined;
+function stopPlay() {
+  clearInterval(timer);
+  timer = undefined;
+  $("play").textContent = "▶ 4D";
+}
+function setDay(d: number) {
+  simDay = d;
+  renderAll();
+  applySimulation();
+}
+
+// ---- avvio ----
+async function load() {
+  if (api) {
+    setStatus("Lettura del modello…");
+    const r = await readModel(api, setStatus);
+    console.info("[cronoprogramma] oggetti riconosciuti", r.elements.length, "non classificati", r.unclassified);
+    elements = r.elements;
+    unclassified = r.unclassified;
+    if (!elements.length) throw new Error("Nessun oggetto riconosciuto nel modello (pilastri, travi, solai, muri…). Il modello è un IFC?");
+  } else {
+    elements = mockElements();
+  }
+  renderSettings();
+  try { renderAll(); } catch (e) { console.error("[cronoprogramma] calcolo", e); throw new Error(`calcolo del cronoprogramma: ${(e as Error).message}`); }
+  setStatus(api ? `Bozza generata da ${elements.length} oggetti. Clicca un'attività per vederla nel modello.`
+    : "Modalità demo: edificio di esempio (la pagina non è dentro il visualizzatore 3D di Trimble Connect)");
+}
+
+function wire() {
+  document.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
+    b.addEventListener("click", () => {
+      document.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      document.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.id !== `tab-${b.dataset.tab}`));
+    }));
+
+  $("acts").addEventListener("click", (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("tr[data-id]")?.dataset.id;
+    const a = schedule?.activities.find((x) => x.id === id);
+    if (a) showInModel(a);
+  });
+
+  $("prod").addEventListener("change", (e) => {
+    const i = e.target as HTMLInputElement;
+    const v = Number(i.value);
+    if (!i.dataset.k || !(v > 0)) return;
+    settings.prod[i.dataset.k] = { ...settings.prod[i.dataset.k], [i.dataset.f!]: v };
+    saveSettings();
+    renderAll();
+  });
+  $("start").addEventListener("change", (e) => {
+    const v = (e.target as HTMLInputElement).value;
+    if (v) { settings.startDate = v; renderAll(); }
+  });
+  $("curing").addEventListener("change", (e) => {
+    settings.curingDays = Math.max(0, Number((e.target as HTMLInputElement).value) || 0);
+    saveSettings();
+    renderAll();
+  });
+  $("defaults").addEventListener("click", () => {
+    const start = settings.startDate;
+    settings = { ...defaultSettings(), startDate: start };
+    saveSettings();
+    renderSettings();
+    renderAll();
+  });
+
+  dayEl.addEventListener("input", () => { stopPlay(); setDay(Number(dayEl.value)); });
+  $("play").addEventListener("click", () => {
+    if (timer) return stopPlay();
+    if (!schedule) return;
+    let d = simDay === null || simDay >= schedule.totalDays ? 0 : simDay;
+    $("play").textContent = "❚❚ Pausa";
+    const step = Math.max(1, Math.round(schedule.totalDays / 120)); // circa 12 secondi
+    timer = window.setInterval(() => {
+      d = Math.min(schedule!.totalDays, d + step);
+      setDay(d);
+      if (d >= schedule!.totalDays) stopPlay();
+    }, 100);
+  });
+  $("reset-view").addEventListener("click", resetView);
+
+  const name = () => `Cronoprogramma_${new Date().toISOString().slice(0, 10)}`;
+  $("export-xlsx").addEventListener("click", () => schedule && download(toCsv(schedule), `${name()}.csv`, "text/csv;charset=utf-8"));
+  $("export-mpp").addEventListener("click", () => schedule && download(toMsProjectXml(schedule, "Cronoprogramma dal modello"), `${name()}.xml`, "application/xml"));
+  $("reload").addEventListener("click", () => run());
+}
+
+async function run() {
+  try { await load(); } catch (e) {
+    console.error(e);
+    setStatus(`Errore: ${(e as Error).message}`, true);
+  }
+}
+
+async function start() {
+  wire();
+  if (isEmbedded()) {
+    try {
+      api = await WorkspaceAPI.connect(window.parent, () => {}, 30000);
+    } catch (e) {
+      setStatus(`Errore di connessione: ${(e as Error).message}`, true);
+      return;
+    }
+  }
+  await run();
+}
+
+start();

@@ -1,0 +1,42 @@
+body.crono { padding: 14px 16px 24px; }
+.crono h1 { font-size: 18px; }
+.crono .top { margin-bottom: 12px; }
+.crono .kpis { margin-bottom: 10px; }
+.crono .kpi .value { font-size: 20px; }
+.small { font-size: 12px; }
+
+.sim { min-height: 0; padding: 10px 14px; margin-bottom: 10px; }
+.sim-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sim-row input[type="range"] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.day-label { font-variant-numeric: tabular-nums; min-width: 110px; font-size: 13px; }
+.sim p { margin: 6px 0 0; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.dot.progress { background: #f08c00; margin: 0 4px 0 2px; }
+
+.tabs { display: flex; gap: 4px; margin-bottom: -1px; position: relative; }
+.tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; }
+.tabs button[aria-selected="true"] { background: var(--card); color: var(--text); border-color: var(--line); font-weight: 600; }
+.tab { border-top-left-radius: 0; min-height: 200px; }
+
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.gantt-wrap { overflow: auto; max-height: 70vh; }
+.gantt { font-size: 12px; display: block; }
+.gantt .grid { stroke: var(--line); }
+.gantt .tick { fill: var(--muted); font-size: 11px; }
+.gantt .row { cursor: pointer; }
+.gantt .row-bg { fill: transparent; }
+.gantt .row:hover .row-bg { fill: #f0f6fb; }
+.gantt .label { fill: var(--text); }
+.gantt .label.critical { font-weight: 600; }
+.gantt .bar.critical { stroke: #b3261e; stroke-width: 2; }
+.gantt .today { stroke: #f08c00; stroke-width: 2; }
+
+#acts tr.critical td:first-child { font-weight: 600; }
+#acts th:nth-child(n+2) { text-align: right; }
+#acts th:nth-child(n+4) { text-align: left; }
+.settings-top { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: 13px; }
+.settings-top input { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; }
+.settings-top input[type="number"] { width: 60px; }
+#prod input { width: 72px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; text-align: right; }
+#prod th:nth-child(n+2) { text-align: left; }
+#prod tr.unused td { color: var(--muted); }
