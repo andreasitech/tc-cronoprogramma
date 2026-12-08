@@ -73,3 +73,6 @@ button.link { background: none; border: none; color: var(--accent); padding: 0; 
 .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 10px; margin-right: 4px; }
 .badge.saved { background: #e3f1e8; color: #1d6b3a; }
 .badge.draft { background: #fff1d6; color: #8a5a00; }
+
+.update-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: #fff1d6; border: 1px solid #e2a400; color: #6b4600; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.update-bar[hidden] { display: none; }

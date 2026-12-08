@@ -548,8 +548,30 @@ async function run() {
   }
 }
 
+/**
+ * GitHub Pages fa tenere la pagina in cache fino a 10 minuti: si controlla version.json
+ * (sempre fresco grazie al parametro) e, se la build è cambiata, si propone di ricaricare.
+ */
+async function checkForUpdate() {
+  try {
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const { build } = (await res.json()) as { build?: string };
+    if (!build || build === __BUILD_ID__) return;
+    const bar = $("update-bar");
+    bar.hidden = false;
+    $("update-now").onclick = () => {
+      const u = new URL(location.href);
+      u.searchParams.set("v", build);
+      location.replace(u.toString());
+    };
+  } catch { /* offline o file assente: nessun avviso */ }
+}
+
 async function start() {
   wire();
+  checkForUpdate();
+  setInterval(checkForUpdate, 5 * 60 * 1000);
   if (isEmbedded()) {
     try {
       api = await WorkspaceAPI.connect(window.parent, ((event: string, args: { data?: unknown }) => {
