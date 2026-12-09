@@ -1,4 +1,21 @@
-# Cronoprogramma dal modello: estensione del visualizzatore 3D di Trimble Connect
+# Cronoprogramma per Trimble Connect
+
+Due estensioni nello stesso progetto, che salvano le versioni nello stesso formato (cartella `Cronoprogramma` del progetto), lette dall'app dei rapportini e dalla dashboard di avanzamento:
+
+- **Cronoprogramma** (estensione di progetto, senza modello): attività inserite a mano in una tabella, con quantità, durate e collegamenti. Manifest: `https://andreasitech.github.io/tc-cronoprogramma/progetto/manifest.json`
+- **Cronoprogramma dal modello** (estensione del visualizzatore 3D): bozza generata dagli oggetti del modello, con simulazione 4D. Manifest: `https://andreasitech.github.io/tc-cronoprogramma/manifest.json`
+
+## Cronoprogramma manuale
+
+- una riga per attività: nome, piano o zona, lavorazione, gruppo, quantità e unità (servono ai rapportini), durata in giorni lavorativi
+- colonna **Dopo**: numeri delle righe che devono finire prima (`4, 5+3` = dopo la 4 e 3 giorni dopo la 5); i collegamenti circolari vengono segnalati
+- date, percorso critico e Gantt calcolati da soli; esportazione Excel con Gantt e MS Project
+- la bozza resta nel browser finché non si salva una versione; all'apertura si riparte dalla bozza o dall'ultima versione salvata
+- una versione generata dal modello si può riaprire e modificare a mano (perde il collegamento con gli oggetti 3D)
+
+Codice in `progetto/index.html` e `src/manual/`.
+
+## Cronoprogramma dal modello
 
 Legge gli oggetti del modello caricato nel visualizzatore 3D e genera una **bozza** di cronoprogramma, da rifinire con chi pianifica.
 

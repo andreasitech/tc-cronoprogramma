@@ -1,0 +1,9 @@
+{
+  "title": "Cronoprogramma",
+  "description": "Crea il cronoprogramma di cantiere direttamente in Trimble Connect: attività, durate, collegamenti e Gantt",
+  "icon": "https://andreasitech.github.io/tc-cronoprogramma/icon.svg",
+  "url": "https://andreasitech.github.io/tc-cronoprogramma/progetto/index.html",
+  "infoUrl": "https://andreasitech.github.io/tc-cronoprogramma/",
+  "extensionType": ["project"],
+  "enabled": true
+}

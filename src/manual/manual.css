@@ -1,0 +1,31 @@
+.manual .controls label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+.manual .controls input[type="date"] { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; }
+.help { margin: 0 0 10px; }
+.help code { background: #eef2f5; padding: 0 4px; border-radius: 3px; }
+.table-wrap { overflow-x: auto; }
+#rows { min-width: 1080px; }
+#rows th { white-space: nowrap; font-size: 12px; }
+#rows td { padding: 3px 4px; vertical-align: middle; }
+#rows input, #rows select { width: 100%; font: inherit; font-size: 13px; padding: 5px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; }
+#rows input:hover, #rows select:hover { border-color: var(--line); background: #fff; }
+#rows input:focus, #rows select:focus { border-color: var(--accent); background: #fff; outline: none; }
+#rows input.invalid { border-color: #b3261e; background: #fde2df; }
+#rows input[type="number"] { text-align: right; }
+#rows .w-num { width: 74px; }
+#rows .w-unit { width: 64px; }
+#rows .w-preds { width: 92px; }
+#rows .w-zone { width: 110px; }
+#rows .w-work { width: 130px; }
+#rows td.n { color: var(--muted); text-align: right; width: 28px; font-variant-numeric: tabular-nums; }
+#rows tr.critical td.n { color: #b3261e; font-weight: 700; }
+#rows td.date { white-space: nowrap; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#rows .row-tools { white-space: nowrap; }
+#rows .row-tools button { background: none; border: none; color: var(--muted); padding: 3px 5px; cursor: pointer; font-size: 13px; }
+#rows .row-tools button:hover:not(:disabled) { color: var(--accent); }
+#rows .row-tools button.del:hover { color: #b3261e; }
+#rows .row-tools button:disabled { opacity: .3; cursor: default; }
+#rows tr:hover td { background: #f7fafc; }
+#rows td.empty { text-align: center; padding: 24px; }
+.row-actions { display: flex; gap: 8px; margin-top: 10px; }
+#rows th { text-align: left; }
+#rows input[data-f="name"] { min-width: 230px; }

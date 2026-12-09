@@ -1,6 +1,7 @@
 // Versione salvata del cronoprogramma: date e attività congelate, più tutte le impostazioni
 // che l'hanno prodotta, così chi la riapre può anche ricalcolarla dalle stesse basi.
 import type { ModelElement } from "./model";
+import type { ManualRow } from "./manual/cpm";
 import type { Settings } from "./rules";
 import { activityId, type Activity, type Schedule } from "./schedule";
 
@@ -13,6 +14,10 @@ export interface Snapshot {
   manualQty: Record<string, number>;
   classMap: Record<string, string>;
   objects: Record<string, string>; // GUID → lavorazione | "exclude"
+  /** "manuale" se creato con la tabella delle attività, altrimenti generato dal modello */
+  source?: "manuale" | "modello";
+  /** righe della tabella, per riaprire e modificare un cronoprogramma manuale */
+  manual?: ManualRow[];
   schedule: {
     start: string; end: string; totalDays: number; storeys: string[];
     activities: (Omit<Activity, "objects" | "start" | "end"> & { start: string; end: string })[];

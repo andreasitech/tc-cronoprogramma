@@ -2,7 +2,8 @@
 // e con che produttività di default. Le produttività sono modificabili dall'utente.
 
 export type QtyKind = "volume" | "area" | "length" | "count";
-export type Group = "Strutture" | "Involucro" | "Impianti" | "Finiture";
+export type Group = "Strutture" | "Involucro" | "Impianti" | "Finiture" | "Generali";
+export const GROUPS: Group[] = ["Generali", "Strutture", "Involucro", "Impianti", "Finiture"];
 
 export interface Category {
   key: string;

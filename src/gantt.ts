@@ -7,6 +7,7 @@ export const GROUP_COLORS: Record<string, string> = {
   Involucro: "#0e8a7d",
   Impianti: "#e2a400",
   Finiture: "#8a6fc2",
+  Generali: "#6b7a87",
 };
 
 const ROW = 24, LABEL_W = 230, HEAD = 34;

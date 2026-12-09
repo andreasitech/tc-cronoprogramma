@@ -10,6 +10,7 @@ const GROUP_FILL: Record<string, string> = {
   Involucro: "FF0E8A7D",
   Impianti: "FFE2A400",
   Finiture: "FF8A6FC2",
+  Generali: "FF6B7A87",
 };
 const HEAD_FILL = "FFE9EEF3";
 const WEEK_LINE = "FFB8C4CE";

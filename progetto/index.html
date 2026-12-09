@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cronoprogramma</title>
+  </head>
+  <body class="crono manual">
+    <div id="update-bar" class="update-bar" hidden>
+      È disponibile una versione nuova dell'estensione.
+      <button id="update-now" type="button">Aggiorna ora</button>
+    </div>
+
+    <header class="top">
+      <div>
+        <h1 id="title">Cronoprogramma</h1>
+        <p id="status" class="muted">Connessione a Trimble Connect…</p>
+      </div>
+      <div class="controls">
+        <label>Inizio lavori <input id="start" type="date" /></label>
+        <button id="export-xlsx" type="button" class="secondary">Excel con Gantt</button>
+        <button id="export-mpp" type="button" class="secondary">MS Project</button>
+      </div>
+    </header>
+
+    <section class="card versions">
+      <div class="ver-row">
+        <div id="ver-state" class="ver-state"></div>
+        <select id="ver-list" title="Apri una versione salvata"></select>
+        <input id="ver-name" type="text" maxlength="80" placeholder="Nome, es. Baseline contratto" />
+        <button id="ver-save" type="button">Salva versione</button>
+      </div>
+      <p class="muted small" id="ver-info"></p>
+    </section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="table" aria-selected="true">Attività</button>
+      <button type="button" role="tab" data-tab="gantt">Gantt</button>
+    </nav>
+
+    <section class="card tab" id="tab-table">
+      <p class="muted small help">
+        <strong>Dopo</strong>: i numeri delle attività che devono finire prima, separati da virgola; <code>+N</code> aggiunge N giorni lavorativi di attesa (es. <code>4, 5+3</code>).
+        Quantità e unità servono ai rapportini per misurare l'avanzamento. Le date si calcolano da sole.
+      </p>
+      <div class="table-wrap">
+        <table id="rows">
+          <thead><tr>
+            <th>N.</th><th>Attività</th><th>Piano / zona</th><th>Lavorazione</th><th>Gruppo</th>
+            <th>Quantità</th><th>Unità</th><th>Durata (gg lav.)</th><th>Dopo</th><th>Inizio</th><th>Fine</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="row-actions">
+        <button id="add-row" type="button">+ Aggiungi attività</button>
+        <button id="example" type="button" class="secondary" hidden>Parti da un esempio</button>
+      </div>
+      <datalist id="dl-units"><option value="m³"><option value="m²"><option value="m"><option value="n."><option value="kg"><option value="t"><option value="a corpo"></datalist>
+      <datalist id="dl-works"></datalist>
+      <datalist id="dl-zones"></datalist>
+    </section>
+
+    <section class="card tab" id="tab-gantt" hidden>
+      <div class="legend" id="legend"></div>
+      <div class="gantt-wrap" id="gantt"></div>
+    </section>
+
+    <script type="module" src="/src/manual/main.ts"></script>
+  </body>
+</html>
